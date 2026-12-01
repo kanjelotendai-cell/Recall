@@ -362,3 +362,40 @@ input:focus, textarea:focus, select:focus { outline-color: #7da88e; }
 .immersive-answer.is-fullscreen .answer-content{max-width:1050px;margin:0 auto;background:var(--surface,#fff);border:1px solid var(--line,#e6e8df);border-radius:16px;box-shadow:0 8px 30px rgba(20,40,25,.05);padding:clamp(20px,4vw,42px)!important}
 .immersive-answer.is-fullscreen .formatted-study-answer{max-width:860px}
 @media(max-width:600px){.answer-content{font-size:13px!important}.immersive-answer .study-display-controls button{padding:8px 10px}.formatted-study-answer{gap:11px}}
+
+
+/* Recall active-learning polish: lively transitions without distracting motion. */
+@keyframes recall-page-in {
+  0% { opacity: 0; transform: translateY(13px) scale(.985); filter: blur(2px); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes recall-card-reveal {
+  0% { opacity: .55; transform: perspective(900px) rotateX(5deg) translateY(8px); }
+  100% { opacity: 1; transform: perspective(900px) rotateX(0) translateY(0); }
+}
+.immersive-study .question-stage { animation: recall-page-in .34s cubic-bezier(.2,.75,.25,1) both; }
+.immersive-study .recall-card-face { transform-origin: center; animation: recall-card-reveal .38s cubic-bezier(.2,.75,.25,1) both; }
+.immersive-study .recall-card-face.is-revealed { border-color: color-mix(in srgb,var(--purple) 45%,var(--line)); }
+.immersive-study .activity-progress span { transition: width .55s cubic-bezier(.2,.75,.25,1); }
+.immersive-study .quiz-option:active,
+.immersive-study .spaced-rating button:active { transform: scale(.985); }
+.immersive-study .quiz-actions .button-primary,
+.immersive-study .hint-controls .button-primary { box-shadow: 0 7px 18px color-mix(in srgb,var(--purple) 20%,transparent); }
+.immersive-study .activity-topline h3 { letter-spacing: -.45px; }
+.immersive-study .card-count { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .immersive-study .question-stage,
+  .immersive-study .recall-card-face,
+  .immersive-study .answer-feedback,
+  .immersive-study:before { animation: none !important; }
+  .immersive-study .activity-progress span,
+  .immersive-study .quiz-option,
+  .immersive-study .spaced-rating button { transition: none !important; }
+}
+@media (max-width: 640px) {
+  .study-display-controls { position: sticky; top: 0; z-index: 3; padding: 5px 0; background: transparent; }
+  .study-display-controls button { padding: 8px 10px; }
+  .immersive-study:fullscreen,
+  .immersive-study.is-fullscreen { padding: 16px; }
+  .immersive-study .quiz-options { grid-template-columns: 1fr; }
+}
