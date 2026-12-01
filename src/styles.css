@@ -399,3 +399,25 @@ input:focus, textarea:focus, select:focus { outline-color: #7da88e; }
   .immersive-study.is-fullscreen { padding: 16px; }
   .immersive-study .quiz-options { grid-template-columns: 1fr; }
 }
+
+
+/* AI-generated work saving and Library organisation */
+.ai-save-destination{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;margin:14px 0}
+.ai-save-destination>div{display:flex;flex-direction:column;gap:4px;min-width:180px;flex:1}
+.ai-save-destination>div b{display:flex;align-items:center;gap:8px}
+.ai-save-destination>div small,.ai-save-destination>.muted{font-size:12px;color:var(--muted)}
+.ai-save-destination select{min-width:min(260px,100%);max-width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text)}
+.ai-save-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--surface-soft,var(--surface))}
+.ai-save-toolbar>span{font-size:13px;color:var(--muted)}
+.saved-ai-materials{margin:18px 0;padding:18px}
+.saved-ai-materials h3{margin:0 0 4px}
+.saved-ai-item{border-top:1px solid var(--line);padding:12px 0}
+.saved-ai-item summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none}
+.saved-ai-item summary::-webkit-details-marker{display:none}
+.saved-ai-item summary>span:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}
+.saved-ai-item summary b{font-size:14px}
+.saved-ai-item summary small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.saved-ai-content{padding:12px 0 4px}
+.saved-ai-content pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;font:inherit;font-size:13px;line-height:1.65;color:var(--text);background:var(--surface-soft,var(--surface));border:1px solid var(--line);border-radius:10px;padding:14px}
+.saved-ai-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:640px){.ai-save-destination{align-items:stretch}.ai-save-destination select{width:100%;min-width:0}.ai-save-toolbar{align-items:flex-start;flex-direction:column}.saved-ai-item summary{align-items:flex-start;flex-direction:column}}
