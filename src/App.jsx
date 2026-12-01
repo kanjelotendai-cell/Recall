@@ -258,9 +258,34 @@ function AIWorkspace({title,subtitle,task,icon:Icon,decks=[],setDecks,setToast,s
 }
 
 
+function cleanStudyText(value) {
+  return String(value || "").replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s*[-*_]{3,}\s*$/gm, "").replace(/\*\*(.*?)\*\*/g, "$1").replace(/__(.*?)__/g, "$1").replace(/\*(.*?)\*/g, "$1").replace(/_(.*?)_/g, "$1").replace(/^\s*[-*+]\s+/gm, "• ").replace(/^\s*\d+[.)]\s+/gm, "• ");
+}
+
+function FormattedStudyAnswer({text}) {
+  const source = String(text || "").replace(/```[a-zA-Z0-9_-]*\n?/g, "").replace(/```/g, "");
+  const lines = source.split(/\r?\n/);
+  const blocks = []; let paragraph = []; let list = []; let listType = "ul";
+  const flushParagraph = () => { if(paragraph.length){blocks.push({type:"p",text:paragraph.join(" ")});paragraph=[];} };
+  const flushList = () => { if(list.length){blocks.push({type:listType,items:list});list=[];} };
+  const inline = (value) => value.split(/(\bhttps?:\/\/[^\s]+\b)/g).map((part,i)=>/^https?:\/\//.test(part)?<a key={i} href={part} target="_blank" rel="noreferrer">{part}</a>:part);
+  lines.forEach(raw=>{
+    const line=raw.trim();
+    if(!line){flushParagraph();flushList();return;}
+    const heading=line.match(/^#{1,6}\s+(.+)$/);
+    const bullet=line.match(/^[-*+]\s+(.+)$/);
+    const numbered=line.match(/^\d+[.)]\s+(.+)$/);
+    if(heading){flushParagraph();flushList();blocks.push({type:"h",text:heading[1].replace(/[*#]/g,"")});return;}
+    if(bullet||numbered){flushParagraph();const type=numbered?"ol":"ul";if(list.length&&listType!==type)flushList();listType=type;list.push((bullet||numbered)[1].replace(/\*\*/g,"").replace(/[*#]/g,""));return;}
+    flushList();paragraph.push(line.replace(/\*\*/g,"").replace(/[*#]/g,""));
+  });
+  flushParagraph();flushList();
+  return <div className="formatted-study-answer">{blocks.map((b,i)=>b.type==="h"?<h3 key={i}>{b.text}</h3>:b.type==="p"?<p key={i}>{inline(b.text)}</p>:b.type==="ol"?<ol key={i}>{b.items.map((v,j)=><li key={j}>{inline(v)}</li>)}</ol>:<ul key={i}>{b.items.map((v,j)=><li key={j}>{inline(v)}</li>)}</ul>)}</div>;
+}
+
 function ImmersiveAnswer({mode,answer,sourceLabel}) {
   const study=useStudyExperience();
-  return <section ref={study.rootRef} className={`answer-box immersive-answer ${study.fullscreen?"is-fullscreen":""}`}><div className="study-display-controls"><button type="button" onClick={()=>navigator.clipboard?.writeText(answer)}><Download size={15}/><span>Copy</span></button><button type="button" onClick={study.toggleFullscreen}>{study.fullscreen?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{study.fullscreen?"Exit full screen":"Full screen"}</span></button></div><div className="answer-heading"><div className="answer-avatar"><Bot size={17}/></div><div><b>{mode} results</b><small>{sourceLabel} · {new Date().toLocaleString()}</small></div></div><div className="answer-content">{answer}</div></section>;
+  return <section ref={study.rootRef} className={`answer-box immersive-answer ${study.fullscreen?"is-fullscreen":""}`}><div className="study-display-controls"><button type="button" onClick={()=>navigator.clipboard?.writeText(cleanStudyText(answer))}><Download size={15}/><span>Copy</span></button><button type="button" onClick={study.toggleFullscreen}>{study.fullscreen?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{study.fullscreen?"Exit full screen":"Full screen"}</span></button></div><div className="answer-heading"><div className="answer-avatar"><Bot size={17}/></div><div><b>{mode}</b><small>{sourceLabel} · {new Date().toLocaleString()}</small></div></div><div className="answer-content"><FormattedStudyAnswer text={answer}/></div></section>;
 }
 
 
