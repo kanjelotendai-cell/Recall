@@ -47,6 +47,41 @@ const nav = [
 
 function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 function save(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+
+function parseStructuredAI(text, mode) {
+  let source = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const first = source.indexOf("{");
+  const last = source.lastIndexOf("}");
+  if (first < 0 || last <= first) throw new Error("The AI response was incomplete. Please generate it again.");
+  source = source.slice(first, last + 1).replace(/,\s*([}\]])/g, "$1");
+  const parsed = JSON.parse(source);
+  if (mode === "quiz") {
+    const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
+    if (!questions.length) throw new Error("The AI response did not contain any quiz questions. Please try again.");
+    parsed.questions = questions.map((q, i) => ({
+      ...q,
+      id: q.id || `q${i + 1}`,
+      prompt: q.prompt || q.question || q.text || "",
+      options: Array.isArray(q.options) ? q.options.map(option => typeof option === "string" ? option : option?.label || option?.text || "").filter(Boolean) : [],
+      answer: q.answer || q.correctAnswer || q.correct_answer || "",
+      acceptedAnswers: Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : [],
+      hint: Array.isArray(q.hint) ? q.hint : q.hint ? [q.hint] : []
+    })).filter(q => q.prompt);
+    if (!parsed.questions.length) throw new Error("The AI response contained no readable quiz questions. Please try again.");
+  } else {
+    const cards = Array.isArray(parsed.cards) ? parsed.cards : [];
+    if (!cards.length) throw new Error("The AI response did not contain any flashcards. Please try again.");
+    parsed.cards = cards.map((card, i) => ({
+      ...card,
+      id: card.id || `c${i + 1}`,
+      front: card.front || card.question || card.term || card.prompt || "",
+      back: card.back || card.answer || card.definition || card.explanation || "",
+      hint: Array.isArray(card.hint) ? card.hint : card.hint ? [card.hint] : []
+    })).filter(card => card.front && card.back);
+    if (!parsed.cards.length) throw new Error("The AI response contained no complete flashcards. Please try again.");
+  }
+  return parsed;
+}
 function initials(name) { return name.split(" ").map(x => x[0]).slice(0, 2).join("").toUpperCase(); }
 
 function RecallApp({ session }) {
@@ -233,15 +268,20 @@ function AIWorkspace({title,subtitle,task,icon:Icon,decks=[],setDecks,setToast,s
       }
       if(!streamed.trim())throw new Error("The AI returned an empty response. Please try again.");
       const data={text:streamed};
+      let parsedActivity=null;
       if(chosen === "quiz" || chosen === "flashcards") {
         try {
-          const cleaned = data.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-          const parsed = JSON.parse(cleaned);
-          setActivity(chosen === "quiz" ? { kind: "quiz", ...parsed } : { kind: "flashcards", ...parsed });
-        } catch { setActivity(null); }
-      } else setActivity(null);
-      let parsedActivity=null;
-      if(chosen==="quiz"||chosen==="flashcards"){try{parsedActivity=JSON.parse(data.text.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"").trim());}catch{parsedActivity=null;}}
+          parsedActivity = parseStructuredAI(data.text, chosen);
+          setActivity(chosen === "quiz" ? { kind: "quiz", ...parsedActivity } : { kind: "flashcards", ...parsedActivity });
+          setAnswer("");
+        } catch (parseError) {
+          setActivity(null);
+          setAnswer("");
+          throw parseError;
+        }
+      } else {
+        setActivity(null);
+      }
       const entry={id:crypto.randomUUID(),sessionId,mode:chosen,modeLabel:studyModes.find(m=>m.id===chosen)?.label||chosen,question:text.trim()||"Study selected documents",answer:data.text,activity:parsedActivity,documents:selectedDocs.map(d=>d.name),subject:selectedDeck?.subject||selectedDocs[0]?.subject||"General",deckId:selectedDeck?.id||"",createdAt:new Date().toISOString()};
       setHistory(prev=>{const next=[entry,...prev].slice(0,40);save(`recall-ai-history-${session.user.id}`,next);return next;});
       setSavedResultId("");
@@ -268,7 +308,7 @@ function AIWorkspace({title,subtitle,task,icon:Icon,decks=[],setDecks,setToast,s
         {activity?.kind === "quiz" && <InteractiveQuiz key={sessionId + activity.title} activity={activity} onFinish={(result)=>{setToast(`Quiz complete · ${result.score}%`);}} />}
         {activity?.kind === "flashcards" && <InteractiveFlashcards key={sessionId + activity.title} activity={activity} />}
         {answer&&!activity&&<ImmersiveAnswer mode={activeMode.label} answer={answer} sourceLabel={documents.length?`Based on ${documents.length} selected document(s)`:"Based on your prompt"}/>}
-        {showHistory&&<div className="history-panel"><div className="document-panel-heading"><div><h3><Clock3 size={16}/> Recent study results</h3><p>Synced to your private student account.</p></div><button className="text-button" onClick={()=>{setHistory([]);save(`recall-ai-history-${session.user.id}`,[]);}}>Clear history</button></div>{history.length?history.map(item=><button className="history-item" key={item.id} onClick={()=>{setMode(item.mode);setPrompt(item.question);setAnswer(item.answer);setActivity(null);if(item.mode==="quiz"||item.mode==="flashcards"){try{const parsed=JSON.parse(item.answer.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"").trim());setActivity(item.mode==="quiz"?{kind:"quiz",...parsed}:{kind:"flashcards",...parsed});}catch{setActivity(null);}}setShowHistory(false);}}><b>{item.modeLabel}</b><span>{item.question}</span><small>{new Date(item.createdAt).toLocaleString()} · {item.documents.join(", ")||"No document"}</small></button>):<p className="muted">No previous results yet.</p>}</div>}
+        {showHistory&&<div className="history-panel"><div className="document-panel-heading"><div><h3><Clock3 size={16}/> Recent study results</h3><p>Synced to your private student account.</p></div><button className="text-button" onClick={()=>{setHistory([]);save(`recall-ai-history-${session.user.id}`,[]);}}>Clear history</button></div>{history.length?history.map(item=><button className="history-item" key={item.id} onClick={()=>{setMode(item.mode);setPrompt(item.question);setAnswer(item.answer);setActivity(null);if(item.mode==="quiz"||item.mode==="flashcards"){try{const parsed=parseStructuredAI(item.answer,item.mode);setActivity(item.mode==="quiz"?{kind:"quiz",...parsed}:{kind:"flashcards",...parsed});setAnswer("");}catch{setActivity(null);}}setShowHistory(false);}}><b>{item.modeLabel}</b><span>{item.question}</span><small>{new Date(item.createdAt).toLocaleString()} · {item.documents.join(", ")||"No document"}</small></button>):<p className="muted">No previous results yet.</p>}</div>}
       </section>
       <aside className="workspace-aside"><div className="panel mode-instructions"><div className="side-title"><Sparkles size={17}/> How this mode works</div><b>{activeMode.label}</b><p>{activeMode.instruction}</p><ul>{mode==="summary"?["Main ideas first","Clear headings","No unsupported additions"]:mode==="explain"?["Start with the basics","Define difficult terms","Use examples"]:mode==="quiz"?["Questions from your material","Answer key and explanations","Practice, not an exam"]:mode==="flashcards"?["One idea per card","Short prompts and answers","Focus on recall"]:mode==="evaluation"?["Short diagnostic questions","Score and feedback","Next-step recommendations"]:mode==="ask-document"?["Use selected files only","Cite page/slide/section when available","Say when evidence is missing"]:["Organised topics","Definitions and examples","Revision checklist"] .map(x=><li key={x}>{x}</li>)}</ul></div><div className="panel privacy-note"><Check size={17}/><b>Document privacy</b><p>Files are stored in your private cloud folder and are only accessible to your account. Only selected file text is sent with your AI prompt.</p></div><div className="panel ai-status"><div className="side-title"><Sparkles size={17}/> AI connection</div>{health?.aiConfigured?<span className="connection-pill"><span/> Connected</span>:<span className="muted">{health?"Gemini key not configured":"Checking connection…"}</span>}</div></aside>
     </div>
