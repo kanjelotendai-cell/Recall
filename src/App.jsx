@@ -48,13 +48,53 @@ const nav = [
 function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 function save(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
 
+function quoteUnquotedJSONKeys(source) {
+  let output = "", inString = false, escaped = false;
+  for (let i = 0; i < source.length;) {
+    const ch = source[i];
+    if (inString) {
+      output += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') { inString = true; output += ch; i++; continue; }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let j = i + 1;
+      while (j < source.length && /[A-Za-z0-9_$-]/.test(source[j])) j++;
+      let k = j;
+      while (k < source.length && /\s/.test(source[k])) k++;
+      const previous = output.trimEnd().slice(-1);
+      if ((previous === "{" || previous === ",") && source[k] === ":") {
+        output += '"' + source.slice(i, j) + '"';
+        i = j;
+        continue;
+      }
+      output += source.slice(i, j);
+      i = j;
+      continue;
+    }
+    output += ch;
+    i++;
+  }
+  return output;
+}
+
 function parseStructuredAI(text, mode) {
   let source = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   const first = source.indexOf("{");
   const last = source.lastIndexOf("}");
   if (first < 0 || last <= first) throw new Error("The AI response was incomplete. Please generate it again.");
   source = source.slice(first, last + 1).replace(/,\s*([}\]])/g, "$1");
-  const parsed = JSON.parse(source);
+  let parsed;
+  try { parsed = JSON.parse(source); }
+  catch (firstError) {
+    const repaired = quoteUnquotedJSONKeys(source).replace(/,\s*([}\]])/g, "$1");
+    try { parsed = JSON.parse(repaired); }
+    catch { throw new Error("Recall received incorrectly formatted quiz or flashcard data from the AI. Please generate it again. If this keeps happening, reduce the number of questions or cards."); }
+  }
   if (mode === "quiz") {
     const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
     if (!questions.length) throw new Error("The AI response did not contain any quiz questions. Please try again.");
@@ -264,7 +304,10 @@ function AIWorkspace({title,subtitle,task,icon:Icon,decks=[],setDecks,setToast,s
       let streamed="";
       if((r.headers.get("content-type")||"").includes("application/json")){const local=await r.json();streamed=local.text||"";setAnswer(streamed);}
       else { const reader=r.body.getReader(); const decoder=new TextDecoder(); let buffer="";
-        while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true}).replace(/\r\n/g,"\n");const events=buffer.split("\n\n");buffer=events.pop()||"";for(const event of events){for(const line of event.split("\n")){if(!line.startsWith("data:"))continue;const raw=line.slice(5).trim();if(!raw||raw==="[DONE]")continue;try{const chunk=JSON.parse(raw);const delta=chunk?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";if(delta){streamed+=delta;setAnswer(streamed);}}catch{}}}}
+        const consumeEventText=(eventText)=>{for(const line of eventText.split("\n")){if(!line.startsWith("data:"))continue;const raw=line.slice(5).trim();if(!raw||raw==="[DONE]")continue;try{const chunk=JSON.parse(raw);const delta=chunk?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";if(delta){streamed+=delta;setAnswer(streamed);}}catch{}}};
+        while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true}).replace(/\r\n/g,"\n");const events=buffer.split("\n\n");buffer=events.pop()||"";for(const event of events)consumeEventText(event);}
+        buffer+=decoder.decode();
+        if(buffer.trim())consumeEventText(buffer);
       }
       if(!streamed.trim())throw new Error("The AI returned an empty response. Please try again.");
       const data={text:streamed};
